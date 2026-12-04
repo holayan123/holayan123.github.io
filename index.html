@@ -912,17 +912,27 @@ body > div[style*="position:fixed"]:not(.txtfb),body > div[style*="position: fix
       return true;
     });
   }
-  function ghPull(){
-    if(!ghEnabled())return Promise.reject(new Error('云备份未启用或未配置'));
-    var cfg=ghLoadCfg();
+  function ghReadForm(){
+    var c={};
+    if($('ghOwner'))c.owner=$('ghOwner').value.trim();
+    if($('ghRepo'))c.repo=$('ghRepo').value.trim();
+    if($('ghToken'))c.token=$('ghToken').value.trim();
+    if($('ghPath'))c.path=$('ghPath').value.trim()||'data/shenghuozhi-backup.json';
+    if($('ghOn'))c.enabled=!!$('ghOn').checked;
+    return c;
+  }
+  function ghPull(cfgOverride){
+    var cfg=cfgOverride||ghLoadCfg();
+    if(!cfgOverride&&!ghEnabled())return Promise.reject(new Error('云备份未启用或未配置'));
+    if(!cfg.owner||!cfg.repo||!cfg.token)return Promise.reject(new Error('云备份未配置'));
     return ghApi(cfg,'GET',cfg.path).then(function(res){
       if(res.status===404)throw new Error('云端暂无备份');
       if(!res.ok)throw new Error((res.data&&res.data.message)||('HTTP '+res.status));
       return JSON.parse(ghB64d(res.data.content));
     });
   }
-  function ghRestoreFromCloud(){
-    ghPull().then(function(obj){
+  function ghRestoreFromCloud(cfgOverride){
+    ghPull(cfgOverride).then(function(obj){
       var keys=['ledger','habit','habit_log','schedule','shopping','media'].filter(function(k){return obj&&obj[k];});
       if(!keys.length){toast('云端没有可恢复的数据');return;}
       if(!confirm('将用 GitHub 云端备份覆盖当前数据（'+keys.length+' 张表）。确定？'))return;
@@ -1934,14 +1944,18 @@ body > div[style*="position:fixed"]:not(.txtfb),body > div[style*="position: fix
       }
     })();
     if($('ghPush'))$('ghPush').onclick=function(){
-      var cfg={enabled:$('ghOn').checked,owner:$('ghOwner').value.trim(),repo:$('ghRepo').value.trim(),token:$('ghToken').value.trim(),path:($('ghPath').value.trim()||'data/shenghuozhi-backup.json')};
+      var cfg=ghReadForm();
       if(!cfg.owner||!cfg.repo||!cfg.token){toast('请填写用户名、仓库名和 Token');return;}
       ghSaveCfg(cfg);
       if($('ghPathHint'))$('ghPathHint').textContent=cfg.path;
       if($('ghStatus'))$('ghStatus').textContent='同步中…';
       ghPush().then(function(){if($('ghStatus'))$('ghStatus').textContent='已同步 '+fmtSnap(+(localStorage.getItem('lz_lastpush')||Date.now()));toast('已同步到 GitHub');}).catch(function(e){if($('ghStatus'))$('ghStatus').textContent='同步失败：'+(e&&e.message||e);toast('同步失败：'+(e&&e.message||e));});
     };
-    if($('ghPullBtn'))$('ghPullBtn').onclick=ghRestoreFromCloud;
+    if($('ghPullBtn'))$('ghPullBtn').onclick=function(){
+      var cfg=ghReadForm();
+      if(!cfg.owner||!cfg.repo||!cfg.token){toast('请先填写用户名、仓库名和 Token');return;}
+      ghRestoreFromCloud(cfg);
+    };
   }};
   function chunk(arr,n,fn){
     var i=0;
